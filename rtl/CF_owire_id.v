@@ -33,9 +33,12 @@
 //   0x33 Read ROM     -> shift the 64-bit ROM out, LSB-first.
 //   everything else   -> return to idle without responding further.
 //
-// Timing assumes the IP's internal oscillator runs at roughly 100 MHz, i.e.
-// `OSC_CYCLES_PER_US` cycles per microsecond.  Override OSC_CYCLES_PER_US
-// to scale every threshold for a different osc frequency or for shorter
+// Timing is written in microseconds and converted to osc_clk cycles with
+// `OSC_CYCLES_PER_US` (nominal 100, i.e. osc_clk ~100 MHz).  The internal
+// oscillator is not trimmed, so the real osc_clk varies with process,
+// voltage and temperature.  The thresholds below are chosen so the FSM
+// works over about 0.46x-1.8x of nominal (see README, "Clock window").
+// Override OSC_CYCLES_PER_US to scale every threshold for shorter
 // simulation runtimes.
 //
 // Pin protocol (open-drain emulation):
@@ -53,11 +56,11 @@ module CF_owire_id #(
     parameter [15:0] SERIAL_HIGH        = 16'hCF1D,
     parameter integer OSC_CYCLES_PER_US = 100,   // osc cycles per 1 us
     // Slot timing in microseconds (Dallas 1-Wire standard speed):
-    parameter integer T_RESET_MIN_US    = 480,   // master low for reset must be >= this
+    parameter integer T_RESET_MIN_US    = 220,   // reset detect: sustained low >= this (1-Wire std reset is 480 us)
     parameter integer T_PRES_DELAY_US   = 15,    // wait after master release before presence
-    parameter integer T_PRES_LOW_US     = 120,   // hold presence low for this long
-    parameter integer T_SAMPLE_US       = 30,    // sample point for master-write bits
-    parameter integer T_READ_LOW_US     = 30     // hold low for slave-write-0 in read slot
+    parameter integer T_PRES_LOW_US     = 150,   // hold presence low for this long (spec 60-240 us)
+    parameter integer T_SAMPLE_US       = 27,    // sample point for master-write bits
+    parameter integer T_READ_LOW_US     = 27     // hold low for slave-write-0 in read slot
 )(
     input  wire        rst_n,        // active-low chip reset (e.g. resetb_l)
     input  wire [31:0] id_in,        // bits [39:8] of ROM (e.g. mask_rev)
@@ -91,32 +94,33 @@ module CF_owire_id #(
     // Ring oscillator built from kept sky130_fd_sc_hd cells.
     //   - NAND2 enable: the ring only runs while rst_n is high, i.e. while
     //     the core is out of its own reset (the wrapper holds rst_n high
-    //     only during chip reset).  With rst_n low the ring is frozen and
-    //     the divider is held in reset.
-    //   - 4 inverters: 5 inversions total, so the loop oscillates.
-    //   - Ripple divide-by-16 brings the ring (~GHz class) down to the
-    //     ~100 MHz osc_clk the FSM timing constants assume.  The divide
-    //     ratio was chosen from post-layout extraction of the hardened macro
-    //     (ring ~1.65 GHz typical, 1.09 GHz ss, 2.3 GHz ff), which puts
-    //     osc_clk at ~103 MHz typical, ~68 MHz ss, ~141 MHz ff.  Confirm by
-    //     silicon measurement (see README, target 0.5x-2x of 100 MHz).
-    (* keep = "true" *) wire r0, r1, r2, r3, r4;
-    (* keep = "true" *) sky130_fd_sc_hd__nand2_1 u_ring_en (.A(rst_n), .B(r4), .Y(r0));
-    (* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i1 (.A(r0), .Y(r1));
-    (* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i2 (.A(r1), .Y(r2));
-    (* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i3 (.A(r2), .Y(r3));
-    (* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i4 (.A(r3), .Y(r4));
+    //     only during chip reset).  With rst_n low the ring is parked high
+    //     and the divide-by-2 flop is held in reset.
+    //   - Delay-cell ring: nand2_1 + 5x clkdlybuf4s50_1.  The buffers are
+    //     non-inverting, so the NAND is the only inversion and the loop
+    //     oscillates.  Delay cells are used on purpose: with a fast ring
+    //     (inverter stages, ~0.3-0.4 ns) the first divider flop cannot
+    //     toggle every ring edge once routing capacitance is added.
+    //     Post-layout, a fast inverter ring divided by 32 gave 34-72 MHz,
+    //     and divide-by-16 mis-divided (ratio 19-24) on the next layout.
+    //   - One divide-by-2 flop (dfrbp, D = Q_N) gives osc_clk = Q.  The
+    //     divider sits on the ring node r5, the only fanout besides the NAND.
+    //   - Post-layout SPICE: ring ~5.2 ns typical (tt 25 C, 1.80 V), osc_clk
+    //     ~96 MHz typical; 52 MHz (ss 100 C, 1.60 V) to 148 MHz (ff -40 C,
+    //     1.95 V) across the corners (see README, "Clock window").
+    (* keep = "true" *) wire r0, r1, r2, r3, r4, r5;
+    (* keep = "true" *) wire div_q, div_qn, osc_net;
+    (* keep = "true" *) sky130_fd_sc_hd__nand2_1       u_ring_en (.A(rst_n), .B(r5), .Y(r0));
+    (* keep = "true" *) sky130_fd_sc_hd__clkdlybuf4s50_1 u_ring_d1 (.A(r0), .X(r1));
+    (* keep = "true" *) sky130_fd_sc_hd__clkdlybuf4s50_1 u_ring_d2 (.A(r1), .X(r2));
+    (* keep = "true" *) sky130_fd_sc_hd__clkdlybuf4s50_1 u_ring_d3 (.A(r2), .X(r3));
+    (* keep = "true" *) sky130_fd_sc_hd__clkdlybuf4s50_1 u_ring_d4 (.A(r3), .X(r4));
+    (* keep = "true" *) sky130_fd_sc_hd__clkdlybuf4s50_1 u_ring_d5 (.A(r4), .X(r5));
 
-    reg q0, q1, q2, q3;
-    always @(posedge r4 or negedge rst_n)
-        if (!rst_n) q0 <= 1'b0; else q0 <= ~q0;
-    always @(posedge q0 or negedge rst_n)
-        if (!rst_n) q1 <= 1'b0; else q1 <= ~q1;
-    always @(posedge q1 or negedge rst_n)
-        if (!rst_n) q2 <= 1'b0; else q2 <= ~q2;
-    always @(posedge q2 or negedge rst_n)
-        if (!rst_n) q3 <= 1'b0; else q3 <= ~q3;
-    assign osc_clk = q3;
+    (* keep = "true" *) sky130_fd_sc_hd__dfrbp_1 u_div (.CLK(r5), .D(div_qn), .RESET_B(rst_n),
+                                                      .Q(div_q), .Q_N(div_qn));
+    (* keep = "true" *) sky130_fd_sc_hd__clkbuf_4 u_osc_buf (.A(div_q), .X(osc_net));
+    assign osc_clk = osc_net;
 `else
     // Default RTL-simulation fallback (same behavioral osc).
     reg sim_osc = 1'b0;

@@ -44,8 +44,8 @@ OpenFrame chips carry a 32-bit hardcoded `mask_rev` value, programmed via the `u
 Behaviour at the package pin:
 
 - Idle: chip releases the line (open-drain weak-high; an external pull-up — or the OpenFrame pad's weak-1 driver in `dm=010` mode — holds it high).
-- Host's 1-Wire master pulls the line low for ≥ `T_RESET_MIN_US` (480 µs standard): chip detects a reset pulse.
-- `T_PRES_DELAY_US` µs (15 µs default) after the master releases, the chip drives the line low for `T_PRES_LOW_US` µs (120 µs default) — the presence pulse.
+- Host's 1-Wire master pulls the line low for ≥ `T_RESET_MIN_US` (480 µs standard): chip detects a reset pulse once the low has lasted `T_RESET_MIN_US` µs.
+- `T_PRES_DELAY_US` µs (15 µs default) after the master releases, the chip drives the line low for `T_PRES_LOW_US` µs (150 µs default) — the presence pulse.
 - The host writes 8 bits of command, LSB-first, using standard 1-Wire write slots:
   - `0x33` (Read ROM) → chip transmits the 64-bit ROM, LSB-first, one bit per master-initiated read slot.
   - Anything else → chip returns to idle.
@@ -124,7 +124,7 @@ CF_owire_id_pad #(
     .FAMILY_CODE       (8'hCF),
     .SERIAL_HIGH       (16'hCF1D)
     // Leave the timing parameters at their defaults for real silicon
-    // (480 us / 15 us / 120 us / 30 us / 30 us).  See the "Bench testing"
+    // (220 us reset detect / 15 us / 150 us / 27 us / 27 us).  See the "Bench testing"
     // section for how to shrink them for simulation.
 ) u_owire (
     .rst_n                (resetb_l),
@@ -195,7 +195,7 @@ Sharing rules:
 - **The user can read the line at any time** via `user_in`.
 - **The user can't drive *high*.** Open-drain only releases. If you need to assert a high level, use a different GPIO — or know that the line floats high once you stop pulling low.
 - **`ip_busy = 1` while the IP is in the middle of a 1-Wire transaction** (presence pulse, command receive, or ROM readout). User FSMs that don't want their pulls interfering with a host master can gate on `!ip_busy`.
-- **Constraint:** the user MUST NOT pull the line low continuously for ≥ `T_RESET_MIN_US` (480 µs by default). A sustained low looks identical to a 1-Wire master reset pulse and will wake the slave's FSM. This is irrelevant for typical user uses (LEDs, status bits, button reads, short pulses); be careful if you implement another protocol on the same wire.
+- **Constraint:** the user MUST NOT pull the line low continuously for ≥ `T_RESET_MIN_US` (220 µs by default). A sustained low looks identical to a 1-Wire master reset pulse and will wake the slave's FSM. This is irrelevant for typical user uses (LEDs, status bits, button reads, short pulses); be careful if you implement another protocol on the same wire.
 
 ### `CF_owire_id` — the core, for advanced users
 
@@ -228,11 +228,11 @@ You're then on the hook for routing `owire_oeb` and the wire's input through you
 | `FAMILY_CODE`        | `8'hCF`      | Dallas family-code byte (low 8 bits of ROM).                 |
 | `SERIAL_HIGH`        | `16'hCF1D`   | High 16 bits of the 48-bit serial.                           |
 | `OSC_CYCLES_PER_US`  | `100`        | Internal oscillator cycles per µs. Scale all timings by changing this. |
-| `T_RESET_MIN_US`     | `480`        | Master reset pulse threshold (1-Wire standard).              |
+| `T_RESET_MIN_US`     | `220`        | Reset detect: sustained low of this length is a reset. A 1-Wire master's 480 µs reset is detected across the clock window; must stay ≥ 50 µs above `T_PRES_LOW_US`. |
 | `T_PRES_DELAY_US`    | `15`         | Delay before presence after master release.                  |
-| `T_PRES_LOW_US`      | `120`        | Presence pulse low duration.                                  |
-| `T_SAMPLE_US`        | `30`         | Slave sample point inside a master-write slot.               |
-| `T_READ_LOW_US`      | `30`         | Slave-write-0 hold during a read slot.                       |
+| `T_PRES_LOW_US`      | `150`        | Presence pulse low duration (spec 60–240 µs).                |
+| `T_SAMPLE_US`        | `27`         | Slave sample point inside a master-write slot.               |
+| `T_READ_LOW_US`      | `27`         | Slave-write-0 hold during a read slot.                       |
 
 ### `CF_owire_id` ports
 
@@ -264,22 +264,56 @@ Both wrappers add a `mask_rev[31:0]` payload input and the 14 OpenFrame GPIO con
 |-----------------|---------------------------------------------------|-------------------|
 | `COCOTB_SIM`    | Behavioural `always #5 sim_osc = ~sim_osc;`       | cocotb tests      |
 | `IVERILOG_SIM`  | Same behavioural osc                              | this repo's `sim/` |
-| `SYNTHESIS`     | Kept sky130 NAND-enabled ring + ripple divide-by-16 | synthesis flow    |
+| `SYNTHESIS`     | Kept sky130 delay-cell ring + one divide-by-2 flop | synthesis flow    |
 | (none)          | Behavioural osc (fallback)                         | quick experiments |
 
 The `SYNTHESIS` branch is a kept sky130 ring, gated by `rst_n` (the ring only runs while the core is out of reset):
 
 ```verilog
-(* keep = "true" *) sky130_fd_sc_hd__nand2_1 u_ring_en (.A(rst_n), .B(r4), .Y(r0));
-(* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i1 (.A(r0), .Y(r1));
-(* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i2 (.A(r1), .Y(r2));
-(* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i3 (.A(r2), .Y(r3));
-(* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i4 (.A(r3), .Y(r4));
+(* keep = "true" *) sky130_fd_sc_hd__nand2_1          u_ring_en (.A(rst_n), .B(r5), .Y(r0));
+(* keep = "true" *) sky130_fd_sc_hd__clkdlybuf4s50_1  u_ring_d1 (.A(r0), .X(r1));
+(* keep = "true" *) sky130_fd_sc_hd__clkdlybuf4s50_1  u_ring_d2 (.A(r1), .X(r2));
+(* keep = "true" *) sky130_fd_sc_hd__clkdlybuf4s50_1  u_ring_d3 (.A(r2), .X(r3));
+(* keep = "true" *) sky130_fd_sc_hd__clkdlybuf4s50_1  u_ring_d4 (.A(r3), .X(r4));
+(* keep = "true" *) sky130_fd_sc_hd__clkdlybuf4s50_1  u_ring_d5 (.A(r4), .X(r5));
+(* keep = "true" *) sky130_fd_sc_hd__dfrbp_1 u_div (.CLK(r5), .D(div_qn), .RESET_B(rst_n), .Q(div_q), .Q_N(div_qn));
+(* keep = "true" *) sky130_fd_sc_hd__clkbuf_4 u_osc_buf (.A(div_q), .X(osc_net));
 ```
 
-A ripple divide-by-16 (`q0`..`q3`, async reset by `rst_n`) brings the ring down to `osc_clk = q3`. The divide ratio was set from post-layout extraction of the hardened macro: the ring runs about 1.65 GHz typical (1.09 GHz ss, 2.3 GHz ff), so `osc_clk` is about 103 MHz typical, 68 MHz ss, 141 MHz ff. Confirm with silicon measurement and adjust the divider length if needed. The number of kept inverter stages and their drive strength set the ring frequency and must be re-verified if the cell library changes.
+The ring has one inversion (the NAND) and five non-inverting delay cells. The divider is one divide-by-2 flop on the ring node, so `osc_clk` runs at half the ring frequency. The ring is slow on purpose. A fast inverter ring with a divider chain could not be made to work: the first divider flop has about the same minimum period as the ring, so it misses edges once routing capacitance is added.
 
-Tune the ring length, drive strength, and divider length to land `osc_clk` near `OSC_CYCLES_PER_US ≈ 100`. The 1-Wire spec is forgiving: anything within roughly 0.5x–2x of the nominal frequency still works with a stock host master.
+The hardening constraints live in `macro/CF_owire_id.sdc`. The ring is not a clock port, so the SDC breaks the NAND loop, defines the ring as an 8.0 ns clock on `r5` (the slow-corner estimate; one SDC is shared by all corners, and the per-corner STA check uses 3.2 / 4.7 / 8.0 ns), and defines `osc` as a divide-by-2 generated clock. The ring cells and divider are set don't-touch so the resizer cannot change the ring.
+
+### Clock window
+
+The oscillator is not trimmed, so `osc_clk` moves with process, voltage and temperature. Each timing constant in µs becomes `µs × OSC_CYCLES_PER_US` cycles, so its real duration is that value divided by the real `osc_clk` in MHz. Let `k = osc_clk / 100 MHz`.
+
+The limits on `k` are:
+
+- Reset detect: `220 / k < 480 µs`, so `k > 0.46`.
+- Write-0 low (120 µs) must not look like reset: `k < 1.83`.
+- Read-slot and write-sample windows (`T_SAMPLE_US = T_READ_LOW_US = 27`) must fit the 1-Wire 15 µs / 60 µs boundaries: `0.45 ≤ k ≤ 1.8`.
+
+So the FSM works for `0.46 ≤ k ≤ 1.8`, i.e. about 46–180 MHz. The 1-Wire slot timing is what limits the window, so it spans roughly a factor of 4.
+
+Post-layout measurement on the final layout (`v1.3.2`, 27 µs), with the ring and divider extracted (capacitance only) and simulated in ngspice at the 12 corner/supply points:
+
+| Corner | Vdd | Ring period | `osc_clk` | `k` |
+|---|---|---|---|---|
+| ff, −40 °C | 1.95 V | 3.39 ns | 147.7 MHz | 1.48 |
+| ff, −40 °C | 1.80 V | 4.06 ns | 123.1 MHz | 1.23 |
+| tt, 25 °C | 1.98 V | 4.19 ns | 119.2 MHz | 1.19 |
+| fs, 25 °C | 1.80 V | 4.92 ns | 101.6 MHz | 1.02 |
+| tt, 25 °C | 1.80 V | 5.19 ns | 96.3 MHz | 0.96 |
+| tt, −40 °C | 1.80 V | 5.19 ns | 96.3 MHz | 0.96 |
+| tt, 125 °C | 1.80 V | 5.27 ns | 94.9 MHz | 0.95 |
+| ss, −40 °C | 1.98 V | 5.40 ns | 92.5 MHz | 0.93 |
+| sf, 25 °C | 1.80 V | 6.07 ns | 82.4 MHz | 0.82 |
+| ss, 25 °C | 1.80 V | 7.12 ns | 70.3 MHz | 0.70 |
+| tt, 25 °C | 1.62 V | 6.92 ns | 72.3 MHz | 0.72 |
+| ss, 100 °C | 1.60 V | 9.69 ns | 51.6 MHz | 0.52 |
+
+Every corner divides by exactly 2.000 (`osc_clk` period = 2 × ring period). The measured range is `k = 0.52` to `1.48`, which leaves about 12% margin at the slow end and about 22% at the fast end.
 
 ## Host-side decoding
 
@@ -367,7 +401,7 @@ $ cf verify owire_id_test --sim rtl
 
 - **No pull-up on a long-cable test board.** The OpenFrame pad in `dm=010` mode drives strong-0 / weak-1 — good enough for a few cm of board trace, marginal for long cables with significant capacitance. Add a 4.7 kΩ external pull-up to VCCIO if you see slow rising edges that confuse the host master.
 - **`OSC_CYCLES_PER_US` way off from 100.** All slot timings derive from this. If your ring osc lands at 50 MHz instead of 100, set `OSC_CYCLES_PER_US=50` to keep the µs-denominated thresholds correct.
-- **Shared-pin user logic pulling low for > 480 µs.** That looks identical to a master reset pulse and wakes the slave. Keep user-driven lows well below `T_RESET_MIN_US` unless you actually want to issue a reset pulse.
+- **Shared-pin user logic pulling low for > `T_RESET_MIN_US` (220 µs).** That looks identical to a master reset pulse and wakes the slave. Keep user-driven lows well below `T_RESET_MIN_US` unless you actually want to issue a reset pulse.
 - **Sustained low from any state resets the slave.** A wire held low for `T_RESET_MIN_US` (even by the slave itself) is treated as a reset pulse in any FSM state. This recovers the slave from a power-up or fault state that would otherwise hold the line low forever.
 - **Two 1-Wire devices on the same bus.** This IP implements the Read-ROM (`0x33`) subset only — no Search-ROM, no Match-ROM. It works as the sole slave on its bus. For multi-slave buses (or when you want the chip to share a wire with a real DS24xx), implement the Search-ROM algorithm on top of the current FSM.
 

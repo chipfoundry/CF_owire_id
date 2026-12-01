@@ -35,7 +35,7 @@
 //   * Either can read the wire level via `user_in` / the IP's own input.
 //
 // Constraint: the user MUST NOT pull the wire low for >= T_RESET_MIN_US
-// (default 480 us) -- doing so would look identical to a master reset
+// (default 220 us) -- doing so would look identical to a master reset
 // pulse and wake the slave FSM.  For 1-Wire-compatible host setups this
 // is exactly the protocol; for user logic that just wants to wiggle the
 // pin (LED, slow status, button input, etc.) keep low pulses well under
@@ -50,11 +50,11 @@ module CF_owire_id_shared #(
     parameter [7:0]  FAMILY_CODE        = 8'hCF,
     parameter [15:0] SERIAL_HIGH        = 16'hCF1D,
     parameter integer OSC_CYCLES_PER_US = 100,
-    parameter integer T_RESET_MIN_US    = 480,
+    parameter integer T_RESET_MIN_US    = 220,
     parameter integer T_PRES_DELAY_US   = 15,
-    parameter integer T_PRES_LOW_US     = 120,
-    parameter integer T_SAMPLE_US       = 30,
-    parameter integer T_READ_LOW_US     = 30
+    parameter integer T_PRES_LOW_US     = 150,
+    parameter integer T_SAMPLE_US       = 27,
+    parameter integer T_READ_LOW_US     = 27
 )(
     input  wire        rst_n,                  // active-low chip reset (e.g. resetb_l)
     input  wire [31:0] mask_rev,               // padframe mask revision
