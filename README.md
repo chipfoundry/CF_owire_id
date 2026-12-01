@@ -264,7 +264,7 @@ Both wrappers add a `mask_rev[31:0]` payload input and the 14 OpenFrame GPIO con
 |-----------------|---------------------------------------------------|-------------------|
 | `COCOTB_SIM`    | Behavioural `always #5 sim_osc = ~sim_osc;`       | cocotb tests      |
 | `IVERILOG_SIM`  | Same behavioural osc                              | this repo's `sim/` |
-| `SYNTHESIS`     | Kept sky130 NAND-enabled ring + ripple divide-by-32 | synthesis flow    |
+| `SYNTHESIS`     | Kept sky130 NAND-enabled ring + ripple divide-by-16 | synthesis flow    |
 | (none)          | Behavioural osc (fallback)                         | quick experiments |
 
 The `SYNTHESIS` branch is a kept sky130 ring, gated by `rst_n` (the ring only runs while the core is out of reset):
@@ -277,7 +277,7 @@ The `SYNTHESIS` branch is a kept sky130 ring, gated by `rst_n` (the ring only ru
 (* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i4 (.A(r3), .Y(r4));
 ```
 
-A ripple divide-by-32 (`q0`..`q4`, async reset by `rst_n`) brings the ring down to `osc_clk = q4`. The divide ratio assumes the ring runs near 3 GHz; confirm the ring frequency with STA or silicon measurement and adjust the divider length. The number of kept inverter stages and their drive strength set the ring frequency and must be re-verified if the cell library changes.
+A ripple divide-by-16 (`q0`..`q3`, async reset by `rst_n`) brings the ring down to `osc_clk = q3`. The divide ratio was set from post-layout extraction of the hardened macro: the ring runs about 1.65 GHz typical (1.09 GHz ss, 2.3 GHz ff), so `osc_clk` is about 103 MHz typical, 68 MHz ss, 141 MHz ff. Confirm with silicon measurement and adjust the divider length if needed. The number of kept inverter stages and their drive strength set the ring frequency and must be re-verified if the cell library changes.
 
 Tune the ring length, drive strength, and divider length to land `osc_clk` near `OSC_CYCLES_PER_US ≈ 100`. The 1-Wire spec is forgiving: anything within roughly 0.5x–2x of the nominal frequency still works with a stock host master.
 

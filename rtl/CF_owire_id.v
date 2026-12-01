@@ -94,10 +94,12 @@ module CF_owire_id #(
     //     only during chip reset).  With rst_n low the ring is frozen and
     //     the divider is held in reset.
     //   - 4 inverters: 5 inversions total, so the loop oscillates.
-    //   - Ripple divide-by-32 brings the ring (~GHz class) down to the
-    //     ~100 MHz osc_clk the FSM timing constants assume.  The ring
-    //     frequency and therefore the divide ratio must be confirmed by
-    //     STA / silicon measurement (see README, target 0.5x-2x of 100 MHz).
+    //   - Ripple divide-by-16 brings the ring (~GHz class) down to the
+    //     ~100 MHz osc_clk the FSM timing constants assume.  The divide
+    //     ratio was chosen from post-layout extraction of the hardened macro
+    //     (ring ~1.65 GHz typical, 1.09 GHz ss, 2.3 GHz ff), which puts
+    //     osc_clk at ~103 MHz typical, ~68 MHz ss, ~141 MHz ff.  Confirm by
+    //     silicon measurement (see README, target 0.5x-2x of 100 MHz).
     (* keep = "true" *) wire r0, r1, r2, r3, r4;
     (* keep = "true" *) sky130_fd_sc_hd__nand2_1 u_ring_en (.A(rst_n), .B(r4), .Y(r0));
     (* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i1 (.A(r0), .Y(r1));
@@ -105,7 +107,7 @@ module CF_owire_id #(
     (* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i3 (.A(r2), .Y(r3));
     (* keep = "true" *) sky130_fd_sc_hd__inv_1   u_ring_i4 (.A(r3), .Y(r4));
 
-    reg q0, q1, q2, q3, q4;
+    reg q0, q1, q2, q3;
     always @(posedge r4 or negedge rst_n)
         if (!rst_n) q0 <= 1'b0; else q0 <= ~q0;
     always @(posedge q0 or negedge rst_n)
@@ -114,9 +116,7 @@ module CF_owire_id #(
         if (!rst_n) q2 <= 1'b0; else q2 <= ~q2;
     always @(posedge q2 or negedge rst_n)
         if (!rst_n) q3 <= 1'b0; else q3 <= ~q3;
-    always @(posedge q3 or negedge rst_n)
-        if (!rst_n) q4 <= 1'b0; else q4 <= ~q4;
-    assign osc_clk = q4;
+    assign osc_clk = q3;
 `else
     // Default RTL-simulation fallback (same behavioral osc).
     reg sim_osc = 1'b0;
