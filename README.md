@@ -315,6 +315,16 @@ Post-layout measurement on the final layout (`v1.3.2`, 27 µs), with the ring an
 
 Every corner divides by exactly 2.000 (`osc_clk` period = 2 × ring period). The measured range is `k = 0.52` to `1.48`, which leaves about 12% margin at the slow end and about 22% at the fast end.
 
+**Gate-level check of the window.** `macro/run_gl_window.sh` runs the hardened netlist with the ring and divider removed and `osc_clk` driven by the testbench (`macro/tb_gl_window.v`) at a chosen `k`. The master uses standard 1-Wire timing in real microseconds: 480 µs reset, presence sample at 70 µs, 6 µs write-1 low, write-0 low of 60 or 120 µs, read sample 12 µs after the falling edge. It sends Read ROM (0x33) and checks the 64-bit ROM and CRC.
+
+| `k` | `osc_clk` | write-0 low 60 µs | write-0 low 120 µs |
+|---|---|---|---|
+| 0.35, 0.40, 0.44 | 35–44 MHz | FAIL (reset not detected) | FAIL (reset not detected) |
+| 0.46 – 1.80 (11 points) | 46–180 MHz | PASS | PASS |
+| 1.90, 2.00, 2.20 | 190–220 MHz | PASS | FAIL (write-0 low looks like a reset) |
+
+At `k = 0.46` the reset is detected after 478 µs of the 480 µs master reset, so the low edge of the window is tight; the lowest measured corner is `k = 0.52`. The presence pulse runs from `15 / k` to `165 / k` µs after the master releases (29–317 µs at `k = 0.52`, 10–112 µs at `k = 1.48`).
+
 ## Host-side decoding
 
 You need a real 1-Wire master on the host side to talk to the chip. Three common options, easiest first:
