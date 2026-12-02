@@ -1,0 +1,67 @@
+{
+    "//": "CF_owire_id hardened macro. Replaces the placeholder cell at tapeout.",
+    "//pins": "Pin names, layers, and coordinates come from pin_template.def, which",
+    "//pins2": "mirrors the placeholder LEF exactly (gen_pin_template.py).",
+
+    "DESIGN_NAME": "CF_owire_id",
+    "VERILOG_FILES": [
+        "dir::CF_owire_id_top.v",
+        "dir::CF_owire_id_mux.v",
+        "dir::CF_owire_id_core.v"
+    ],
+    "VERILOG_DEFINES": [
+        "USE_POWER_PINS"
+    ],
+
+    "meta": {
+        "version": 3,
+        "flow": "Classic",
+        "substituting_steps": {
+            "Checker.YosysUnmappedCells": null,
+            "+OpenROAD.GlobalRouting": "OwireMacro.PowerStubBridge"
+        }
+    },
+
+    "//clock": "The ring oscillator is internal. There is no external clock, and the",
+    "//clock2": "1-Wire timing is derived from the ring divider, so no clock is constrained.",
+    "CLOCK_PORT": null,
+    "//sdc": "The ring is not a port. macro/CF_owire_id.sdc breaks the ring loop, defines the ring and osc clocks, and sets the ring cells don't-touch.",
+    "PNR_SDC_FILE": "dir::CF_owire_id.sdc",
+    "SIGNOFF_SDC_FILE": "dir::CF_owire_id.sdc",
+    "//rsz": "Ring and divider cells/nets must not be resized or buffered by repair steps. Names are flattened to \\u_mux.u_ip.<name>.",
+    "RSZ_DONT_TOUCH_RX": "u_ring_en|u_ring_d[1-5]|u_div|u_osc_buf|u_ip\\.r[0-5]$|u_ip\\.div_q$|u_ip\\.osc_net$",
+    "CLOCK_PERIOD": 10,
+
+    "//geometry": "Fixed die and pin frame from the placeholder: 155 x 240 um.",
+    "FP_SIZING": "absolute",
+    "DIE_AREA": [0, 0, 155, 240],
+    "CORE_AREA": [4, 4, 151, 236],
+
+    "//pins-template": "Exact placeholder pin coordinates (pin_template.def).",
+    "FP_DEF_TEMPLATE": "dir::pin_template.def",
+    "FP_TEMPLATE_MATCH_MODE": "permissive",
+    "FP_TEMPLATE_COPY_POWER_PINS": true,
+
+    "VDD_NETS": ["VPWR"],
+    "GND_NETS": ["VGND"],
+    "//pdn": "No met4/met5 in the macro: the padframe com-bus slices carry supply and analog rails on met4/met5 across this footprint. Straps are met2 on met1 rails; the template replaces the PDN pin shapes with the met1 stubs. PDN_ENABLE_PINS stays true so VPWR/VGND are typed as power pins.",
+    "PDN_MULTILAYER": false,
+    "PDN_VERTICAL_LAYER": "met2",
+    "PDN_ENABLE_PINS": true,
+    "PDN_CORE_RING": false,
+    "PDN_VPITCH": 40,
+    "PDN_HPITCH": 40,
+    "ERROR_ON_PDN_VIOLATIONS": true,
+
+    "//sign-off": "LVS and DRC of the macro are run by cf-precheck on the tapeout host",
+    "//sign-off2": "(run_be_checks). The flow runs the routed-GDS checks here.",
+    "RUN_LINTER": false,
+    "RUN_LVS": true,
+
+    "PL_TARGET_DENSITY_PCT": 40,
+    "//obs": "The padframe top level runs met2 jumpers inside the left edge of this footprint (x 0.87..2.07, y up to 29.7). Macro met2 routing is kept out of that strip.",
+    "ROUTING_OBSTRUCTIONS": [["met2", 0, 0, 2.6, 30.5]],
+    "RT_MAX_LAYER": "met3",
+    "MAGIC_WRITE_FULL_LEF": false,
+    "PRIMARY_GDSII_STREAMOUT_TOOL": "klayout"
+}

@@ -7,8 +7,8 @@ info:
   license: APACHE 2.0
   author: ChipFoundry, a DBA of Umbralogic Technologies LLC
   email: ip_admin@chipfoundry.com
-  version: v1.2.0
-  date: 11-18-2026
+  version: v1.3.3
+  date: 12-01-2026
   category: digital
   tags:
     - id
@@ -49,8 +49,8 @@ parameters:
   - {name: FAMILY_CODE,       default: "8'hCF",    desc: "Dallas family-code byte that prefixes the ROM."}
   - {name: SERIAL_HIGH,       default: "16'hCF1D", desc: "High 16 bits of the 48-bit serial."}
   - {name: OSC_CYCLES_PER_US, default: 100,        desc: "Cycles per microsecond of the internal oscillator. Scale all timings for sim."}
-  - {name: T_RESET_MIN_US,    default: 480,        desc: "Master reset pulse threshold in us (1-Wire standard)."}
+  - {name: T_RESET_MIN_US,    default: 220,        desc: "Master reset pulse threshold in us (1-Wire standard is 480; shortened so the reset is detected inside the osc_clk window)."}
   - {name: T_PRES_DELAY_US,   default: 15,         desc: "Wait after master release before issuing presence (us)."}
-  - {name: T_PRES_LOW_US,     default: 120,        desc: "Presence pulse low time (us)."}
-  - {name: T_SAMPLE_US,       default: 30,         desc: "Sample point inside a master-write slot (us)."}
-  - {name: T_READ_LOW_US,     default: 30,         desc: "Slave-write-0 hold time during a read slot (us)."}
+  - {name: T_PRES_LOW_US,     default: 150,        desc: "Presence pulse low time (us)."}
+  - {name: T_SAMPLE_US,       default: 27,         desc: "Sample point inside a master-write slot (us)."}
+  - {name: T_READ_LOW_US,     default: 27,         desc: "Slave-write-0 hold time during a read slot (us)."}

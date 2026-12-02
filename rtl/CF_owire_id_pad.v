@@ -54,11 +54,11 @@ module CF_owire_id_pad #(
     parameter [7:0]  FAMILY_CODE        = 8'hCF,
     parameter [15:0] SERIAL_HIGH        = 16'hCF1D,
     parameter integer OSC_CYCLES_PER_US = 100,
-    parameter integer T_RESET_MIN_US    = 480,
+    parameter integer T_RESET_MIN_US    = 220,
     parameter integer T_PRES_DELAY_US   = 15,
-    parameter integer T_PRES_LOW_US     = 120,
-    parameter integer T_SAMPLE_US       = 30,
-    parameter integer T_READ_LOW_US     = 30
+    parameter integer T_PRES_LOW_US     = 150,
+    parameter integer T_SAMPLE_US       = 27,
+    parameter integer T_READ_LOW_US     = 27
 )(
     input  wire        rst_n,            // active-low chip reset (e.g. resetb_l)
     input  wire [31:0] mask_rev,         // padframe mask revision
