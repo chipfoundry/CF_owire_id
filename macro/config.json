@@ -44,11 +44,14 @@
 
     "VDD_NETS": ["VPWR"],
     "GND_NETS": ["VGND"],
-    "PDN_MULTILAYER": true,
+    "//pdn": "No met4/met5 in the macro: the padframe com-bus slices carry supply and analog rails on met4/met5 across this footprint. Straps are met2 on met1 rails; the template replaces the PDN pin shapes with the met1 stubs. PDN_ENABLE_PINS stays true so VPWR/VGND are typed as power pins.",
+    "PDN_MULTILAYER": false,
+    "PDN_VERTICAL_LAYER": "met2",
+    "PDN_ENABLE_PINS": true,
     "PDN_CORE_RING": false,
     "PDN_VPITCH": 40,
     "PDN_HPITCH": 40,
-    "ERROR_ON_PDN_VIOLATIONS": false,
+    "ERROR_ON_PDN_VIOLATIONS": true,
 
     "//sign-off": "LVS and DRC of the macro are run by cf-precheck on the tapeout host",
     "//sign-off2": "(run_be_checks). The flow runs the routed-GDS checks here.",
@@ -56,7 +59,9 @@
     "RUN_LVS": true,
 
     "PL_TARGET_DENSITY_PCT": 40,
-    "RT_MAX_LAYER": "met4",
+    "//obs": "The padframe top level runs met2 jumpers inside the left edge of this footprint (x 0.87..2.07, y up to 29.7). Macro met2 routing is kept out of that strip.",
+    "ROUTING_OBSTRUCTIONS": [["met2", 0, 0, 2.6, 30.5]],
+    "RT_MAX_LAYER": "met3",
     "MAGIC_WRITE_FULL_LEF": false,
     "PRIMARY_GDSII_STREAMOUT_TOOL": "klayout"
 }
