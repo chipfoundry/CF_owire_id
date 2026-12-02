@@ -332,15 +332,28 @@ Sensitivity and robustness, same model:
 | Power-up, supply ramps 0 → Vdd in 100 ns with reset already released (tt, ss, ff) | The ring starts by itself (first edge at 70–78 ns, while the supply is still rising); ratio 2.000 after the ramp. |
 | `osc_clk` edges, lumped load | 10–90% rise / fall: 1.13 / 0.75 ns (tt), 1.86 / 1.41 ns (ss), 0.82 / 0.50 ns (ff); duty cycle 49–50%. |
 
-**Gate-level check of the window.** `macro/run_gl_window.sh` runs the hardened netlist with the ring and divider removed and `osc_clk` driven by the testbench (`macro/tb_gl_window.v`) at a chosen `k`. The master uses standard 1-Wire timing in real microseconds: 480 µs reset, presence sample at 70 µs, 6 µs write-1 low, write-0 low of 60 or 120 µs, read sample 12 µs after the falling edge. It sends Read ROM (0x33) and checks the 64-bit ROM and CRC.
+**Gate-level check with the real ring.** `macro/run_gl_ring.sh` runs the hardened netlist with the ring oscillator in it. The divide-by-2 flop, output buffer, FSM, CRC and pad logic are gate-level cells (zero-delay models). The six ring cells are replaced by assignments that carry each cell's per-edge rise and fall delays from the flow's SDF (`macro/gen_gl_ring.py`). The testbench (`macro/tb_gl_ring.v`) uses the standard 1-Wire timing in real microseconds: 480 µs reset, presence sample at 70 µs, 6 µs write-1 low, write-0 low of 60 or 120 µs, read sample 12 µs after the falling edge. It sends Read ROM (0x33), checks the ROM and CRC, and measures the `osc_clk` period.
 
-| `k` | `osc_clk` | write-0 low 60 µs | write-0 low 120 µs |
-|---|---|---|---|
-| 0.35, 0.40, 0.44 | 35–44 MHz | FAIL (reset not detected) | FAIL (reset not detected) |
-| 0.46 – 1.80 (11 points) | 46–180 MHz | PASS | PASS |
-| 1.90, 2.00, 2.20 | 190–220 MHz | PASS | FAIL (write-0 low looks like a reset) |
+Icarus does not run the ring cells correctly with SDF back-annotation (the ring hangs at 20 µs, or runs about 5x too fast), which is why only the ring is replaced. The SDF interconnect delays are all zero.
 
-At `k = 0.46` the reset is detected after 478 µs of the 480 µs master reset, so the low edge of the window is tight; the lowest measured corner is `k = 0.52`. The presence pulse runs from `15 / k` to `165 / k` µs after the master releases (29–317 µs at `k = 0.52`, 10–112 µs at `k = 1.48`).
+| Variant | Ring period | `osc_clk` (measured) | `k` | write-0 low 60 µs | write-0 low 120 µs |
+|---|---|---|---|---|---|
+| RC-matched, tt 25 °C 1.80 V | 5.19 ns | 96.3 MHz | 0.963 | PASS | PASS |
+| RC-matched, ss 100 °C 1.60 V | 9.69 ns | 51.6 MHz | 0.516 | PASS | PASS |
+| RC-matched, ff −40 °C 1.95 V | 3.39 ns | 147.7 MHz | 1.477 | PASS | PASS |
+| SDF cell delays only, tt | 4.47 ns | 111.8 MHz | 1.118 | PASS | PASS |
+| SDF cell delays only, ss | 7.60 ns | 65.8 MHz | 0.658 | PASS | PASS |
+| SDF cell delays only, ff | 2.97 ns | 168.2 MHz | 1.682 | PASS | PASS |
+| window edge, low | 11.36 ns | 44.0 MHz | 0.440 | FAIL (reset not detected) | FAIL (reset not detected) |
+| window edge, low | 10.87 ns | 46.0 MHz | 0.460 | PASS | PASS |
+| window edge, high | 2.78 ns | 180.0 MHz | 1.800 | PASS | PASS |
+| window edge, high | 2.63 ns | 190.0 MHz | 1.900 | PASS | FAIL (write-0 low looks like a reset) |
+| window edge, high | 2.27 ns | 220.0 MHz | 2.200 | PASS | FAIL (write-0 low looks like a reset) |
+
+The RC-matched runs reproduce the post-layout SPICE frequencies. The SDF-only runs are 14–28% faster, because they leave out the wire resistance and capacitance. The window is `0.46 ≤ k ≤ 1.8` with the 120 µs write-0 low. The 60 µs write-0 low also passes at `k = 1.9` and `2.2`, so the 120 µs case is the one that sets the upper edge. At `k = 0.46` the reset is detected after 478 µs of the 480 µs master reset, so the low edge is tight.
+
+An earlier version of this check drove `osc_clk` directly from the testbench (`macro/run_gl_window.sh`, `macro/tb_gl_window.v`) at the same `k` values. It gave the same pass/fail pattern.
+
 
 ## Host-side decoding
 
