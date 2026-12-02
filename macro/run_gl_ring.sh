@@ -25,9 +25,9 @@ VARIANTS=(
   "sdf_tt|nom_tt_025C_1v80.sdf|"
   "sdf_ss|nom_ss_100C_1v60.sdf|"
   "sdf_ff|nom_ff_n40C_1v95.sdf|"
-  "rc_tt|nom_tt_025C_1v80.sdf|5.193"
-  "rc_ss|nom_ss_100C_1v60.sdf|9.688"
-  "rc_ff|nom_ff_n40C_1v95.sdf|3.386"
+  "rc_tt|nom_tt_025C_1v80.sdf|5.136"
+  "rc_ss|nom_ss_100C_1v60.sdf|9.580"
+  "rc_ff|nom_ff_n40C_1v95.sdf|3.349"
 )
 for k in 0.44 0.46 1.80 1.90 2.20; do
   p=$(python3 -c "print('%.4f' % (5.0/$k))")

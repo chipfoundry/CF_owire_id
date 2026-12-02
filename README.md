@@ -296,41 +296,41 @@ The limits on `k` are:
 
 So the FSM works for `0.46 ≤ k ≤ 1.8`, i.e. about 46–180 MHz. The 1-Wire slot timing is what limits the window, so it spans roughly a factor of 4.
 
-Post-layout measurement on the final layout (`v1.3.2`, 27 µs), simulated in ngspice at the 12 corner/supply points. The model is the ring, divider and `osc_clk` buffer at transistor level, with:
+Post-layout measurement on the final layout (`v1.3.3`, 27 µs), simulated in ngspice at the 12 corner/supply points. The model is the ring, divider and `osc_clk` buffer at transistor level, with:
 
 - wire and coupling capacitance from a Magic extraction of the final GDS (`extract all`, `cthresh 0`);
-- wire resistance on the ring nets: Magic `extresist` found no resistor network worth extracting on them (62 of 3403 nets got one, none on the oscillator), so the 27–54 Ω per ring net from the router's SPEF is put in series with every input pin;
+- wire resistance on the ring nets: Magic `extresist` produced no resistor network on the ring or oscillator nets (the trimmer checks this), so the 27–48 Ω per ring net from the router's SPEF is put in series with every input pin on that net;
 - the 83 flop clock pins on `osc_clk` as a lumped 149 fF load.
 
-Cell-internal resistance and the distributed resistance of the `osc_clk` tree (about 2 kΩ over 162 segments in the SPEF) are not modelled; the second does not affect the frequency.
+Cell-internal resistance and the distributed resistance of the `osc_clk` tree are not modelled. The ring-net resistance test below shows the frequency is insensitive to wire resistance; the `osc_clk` tree was not tested.
 
 | Corner | Vdd | Ring period | `osc_clk` | `k` |
 |---|---|---|---|---|
-| ff, −40 °C | 1.95 V | 3.39 ns | 147.7 MHz | 1.48 |
-| ff, −40 °C | 1.80 V | 4.06 ns | 123.1 MHz | 1.23 |
-| tt, 25 °C | 1.98 V | 4.19 ns | 119.2 MHz | 1.19 |
-| fs, 25 °C | 1.80 V | 4.92 ns | 101.6 MHz | 1.02 |
-| tt, 25 °C | 1.80 V | 5.19 ns | 96.3 MHz | 0.96 |
-| tt, −40 °C | 1.80 V | 5.19 ns | 96.3 MHz | 0.96 |
-| tt, 125 °C | 1.80 V | 5.27 ns | 94.9 MHz | 0.95 |
-| ss, −40 °C | 1.98 V | 5.40 ns | 92.5 MHz | 0.93 |
-| sf, 25 °C | 1.80 V | 6.07 ns | 82.4 MHz | 0.82 |
-| ss, 25 °C | 1.80 V | 7.12 ns | 70.3 MHz | 0.70 |
-| tt, 25 °C | 1.62 V | 6.92 ns | 72.3 MHz | 0.72 |
-| ss, 100 °C | 1.60 V | 9.69 ns | 51.6 MHz | 0.52 |
+| ff, −40 °C | 1.95 V | 3.35 ns | 149.3 MHz | 1.49 |
+| ff, −40 °C | 1.80 V | 4.02 ns | 124.3 MHz | 1.24 |
+| tt, 25 °C | 1.98 V | 4.15 ns | 120.5 MHz | 1.21 |
+| fs, 25 °C | 1.80 V | 4.87 ns | 102.8 MHz | 1.03 |
+| tt, 25 °C | 1.80 V | 5.14 ns | 97.3 MHz | 0.97 |
+| tt, −40 °C | 1.80 V | 5.14 ns | 97.4 MHz | 0.97 |
+| tt, 125 °C | 1.80 V | 5.21 ns | 95.9 MHz | 0.96 |
+| ss, −40 °C | 1.98 V | 5.34 ns | 93.6 MHz | 0.94 |
+| sf, 25 °C | 1.80 V | 6.01 ns | 83.2 MHz | 0.83 |
+| tt, 25 °C | 1.62 V | 6.85 ns | 73.0 MHz | 0.73 |
+| ss, 25 °C | 1.80 V | 7.04 ns | 71.1 MHz | 0.71 |
+| ss, 100 °C | 1.60 V | 9.58 ns | 52.2 MHz | 0.52 |
 
-Every corner divides by exactly 2.000 (`osc_clk` period = 2 × ring period). The measured range is `k = 0.52` to `1.48`, which leaves about 12% margin at the slow end and about 22% at the fast end.
+Every corner divides by exactly 2.000 (`osc_clk` period = 2 × ring period). The measured range is `k = 0.52` to `1.49`, which leaves about 13% margin at the slow end and about 21% at the fast end.
 
 Sensitivity and robustness, same model:
 
 | Check | Result |
 |---|---|
-| Adding wire R and the `osc_clk` load vs the C-only extraction | Ring period within 1 ps at every corner (tt 25 °C: 5193 vs 5192 ps). |
-| Wire C scaled by +20% / −20% | `osc_clk` changes by about −2% / +2%: tt 94.5 / 98.1 MHz, ss 50.6 / 52.6 MHz, ff 145.0 / 150.5 MHz. The slowest case is `k = 0.506`. |
-| Ring-net wire R × 10 (up to 540 Ω) | tt 96.1 MHz (−0.2%), ss 51.6 MHz (0%), ff 147.3 MHz (−0.3%). |
-| Long run, 162–173 ring edges (tt 25 °C 1.80 V, ss 100 °C 1.60 V) | No missed edges; divide ratio 2.000 throughout. |
-| Power-up, supply ramps 0 → Vdd in 100 ns with reset already released (tt, ss, ff) | The ring starts by itself (first edge at 70–78 ns, while the supply is still rising); ratio 2.000 after the ramp. |
-| `osc_clk` edges, lumped load | 10–90% rise / fall: 1.13 / 0.75 ns (tt), 1.86 / 1.41 ns (ss), 0.82 / 0.50 ns (ff); duty cycle 49–50%. |
+| Adding wire R and the `osc_clk` load vs the C-only extraction | Ring period within 1 ps at tt 25 °C 1.80 V (5136 vs 5135 ps). |
+| Wire C scaled by +20% / −20% | `osc_clk` changes by about ∓1.7%: tt 95.7 / 99.0 MHz, ss 51.3 / 53.1 MHz, ff 146.8 / 151.9 MHz. The slowest case is `k = 0.513`. |
+| Ring-net wire R × 10 (up to 482 Ω) | tt 97.2 MHz (−0.1%), ss 52.1 MHz (−0.2%), ff 149.0 MHz (−0.2%). |
+| Long run, 165–175 ring edges (tt 25 °C 1.80 V, ss 100 °C 1.60 V) | No missed edges; divide ratio 2.000 throughout. |
+| Power-up, supply ramps 0 → Vdd in 100 ns with reset already released (tt, ss, ff) | The ring starts by itself: the ring node first crosses 0.9 V at 88–90 ns, while the supply is still rising. `osc_clk` follows 1.5–4 ns later; ratio 2.000 after the ramp. |
+| `osc_clk` edges, lumped load | 10–90% rise / fall: 1.21 / 0.80 ns (tt), 2.00 / 1.51 ns (ss), 0.88 / 0.54 ns (ff); duty cycle 49–50%. |
 
 **Gate-level check with the real ring.** `macro/run_gl_ring.sh` runs the hardened netlist with the ring oscillator in it. The divide-by-2 flop, output buffer, FSM, CRC and pad logic are gate-level cells (zero-delay models). The six ring cells are replaced by assignments that carry each cell's per-edge rise and fall delays from the flow's SDF (`macro/gen_gl_ring.py`). The testbench (`macro/tb_gl_ring.v`) uses the standard 1-Wire timing in real microseconds: 480 µs reset, presence sample at 70 µs, 6 µs write-1 low, write-0 low of 60 or 120 µs, read sample 12 µs after the falling edge. It sends Read ROM (0x33), checks the ROM and CRC, and measures the `osc_clk` period.
 
@@ -338,19 +338,19 @@ Icarus does not run the ring cells correctly with SDF back-annotation (the ring 
 
 | Variant | Ring period | `osc_clk` (measured) | `k` | write-0 low 60 µs | write-0 low 120 µs |
 |---|---|---|---|---|---|
-| RC-matched, tt 25 °C 1.80 V | 5.19 ns | 96.3 MHz | 0.963 | PASS | PASS |
-| RC-matched, ss 100 °C 1.60 V | 9.69 ns | 51.6 MHz | 0.516 | PASS | PASS |
-| RC-matched, ff −40 °C 1.95 V | 3.39 ns | 147.7 MHz | 1.477 | PASS | PASS |
-| SDF cell delays only, tt | 4.47 ns | 111.8 MHz | 1.118 | PASS | PASS |
-| SDF cell delays only, ss | 7.60 ns | 65.8 MHz | 0.658 | PASS | PASS |
-| SDF cell delays only, ff | 2.97 ns | 168.2 MHz | 1.682 | PASS | PASS |
+| RC-matched, tt 25 °C 1.80 V | 5.14 ns | 97.3 MHz | 0.973 | PASS | PASS |
+| RC-matched, ss 100 °C 1.60 V | 9.58 ns | 52.2 MHz | 0.522 | PASS | PASS |
+| RC-matched, ff −40 °C 1.95 V | 3.35 ns | 149.3 MHz | 1.493 | PASS | PASS |
+| SDF cell delays only, tt | 4.45 ns | 112.4 MHz | 1.124 | PASS | PASS |
+| SDF cell delays only, ss | 7.56 ns | 66.1 MHz | 0.661 | PASS | PASS |
+| SDF cell delays only, ff | 2.96 ns | 169.1 MHz | 1.691 | PASS | PASS |
 | window edge, low | 11.36 ns | 44.0 MHz | 0.440 | FAIL (reset not detected) | FAIL (reset not detected) |
 | window edge, low | 10.87 ns | 46.0 MHz | 0.460 | PASS | PASS |
 | window edge, high | 2.78 ns | 180.0 MHz | 1.800 | PASS | PASS |
 | window edge, high | 2.63 ns | 190.0 MHz | 1.900 | PASS | FAIL (write-0 low looks like a reset) |
 | window edge, high | 2.27 ns | 220.0 MHz | 2.200 | PASS | FAIL (write-0 low looks like a reset) |
 
-The RC-matched runs reproduce the post-layout SPICE frequencies. The SDF-only runs are 14–28% faster, because they leave out the wire resistance and capacitance. The window is `0.46 ≤ k ≤ 1.8` with the 120 µs write-0 low. The 60 µs write-0 low also passes at `k = 1.9` and `2.2`, so the 120 µs case is the one that sets the upper edge. At `k = 0.46` the reset is detected after 478 µs of the 480 µs master reset, so the low edge is tight.
+The RC-matched runs reproduce the post-layout SPICE frequencies. The SDF-only runs are 13–27% faster, because they leave out the wire resistance and capacitance. The window is `0.46 ≤ k ≤ 1.8` with the 120 µs write-0 low. The 60 µs write-0 low also passes at `k = 1.9` and `2.2`, so the 120 µs case is the one that sets the upper edge. At `k = 0.46` the reset is detected after 478 µs of the 480 µs master reset, so the low edge is tight.
 
 An earlier version of this check drove `osc_clk` directly from the testbench (`macro/run_gl_window.sh`, `macro/tb_gl_window.v`) at the same `k` values. It gave the same pass/fail pattern.
 

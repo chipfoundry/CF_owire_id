@@ -105,9 +105,9 @@ module CF_owire_id #(
     //     and divide-by-16 mis-divided (ratio 19-24) on the next layout.
     //   - One divide-by-2 flop (dfrbp, D = Q_N) gives osc_clk = Q.  The
     //     divider sits on the ring node r5, the only fanout besides the NAND.
-    //   - Post-layout SPICE: ring ~5.2 ns typical (tt 25 C, 1.80 V), osc_clk
-    //     ~96 MHz typical; 52 MHz (ss 100 C, 1.60 V) to 148 MHz (ff -40 C,
-    //     1.95 V) across the corners (see README, "Clock window").
+    //   - Post-layout SPICE (v1.3.3 layout): ring ~5.1 ns typical (tt 25 C,
+    //     1.80 V), osc_clk ~97 MHz typical; 52 MHz (ss 100 C, 1.60 V) to
+    //     149 MHz (ff -40 C, 1.95 V) across the corners (see README, "Clock window").
     (* keep = "true" *) wire r0, r1, r2, r3, r4, r5;
     (* keep = "true" *) wire div_q, div_qn, osc_net;
     (* keep = "true" *) sky130_fd_sc_hd__nand2_1       u_ring_en (.A(rst_n), .B(r5), .Y(r0));
