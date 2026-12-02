@@ -296,7 +296,13 @@ The limits on `k` are:
 
 So the FSM works for `0.46 ≤ k ≤ 1.8`, i.e. about 46–180 MHz. The 1-Wire slot timing is what limits the window, so it spans roughly a factor of 4.
 
-Post-layout measurement on the final layout (`v1.3.2`, 27 µs), with the ring and divider extracted (capacitance only) and simulated in ngspice at the 12 corner/supply points:
+Post-layout measurement on the final layout (`v1.3.2`, 27 µs), simulated in ngspice at the 12 corner/supply points. The model is the ring, divider and `osc_clk` buffer at transistor level, with:
+
+- wire and coupling capacitance from a Magic extraction of the final GDS (`extract all`, `cthresh 0`);
+- wire resistance on the ring nets: Magic `extresist` found no resistor network worth extracting on them (62 of 3403 nets got one, none on the oscillator), so the 27–54 Ω per ring net from the router's SPEF is put in series with every input pin;
+- the 83 flop clock pins on `osc_clk` as a lumped 149 fF load.
+
+Cell-internal resistance and the distributed resistance of the `osc_clk` tree (about 2 kΩ over 162 segments in the SPEF) are not modelled; the second does not affect the frequency.
 
 | Corner | Vdd | Ring period | `osc_clk` | `k` |
 |---|---|---|---|---|
@@ -314,6 +320,17 @@ Post-layout measurement on the final layout (`v1.3.2`, 27 µs), with the ring an
 | ss, 100 °C | 1.60 V | 9.69 ns | 51.6 MHz | 0.52 |
 
 Every corner divides by exactly 2.000 (`osc_clk` period = 2 × ring period). The measured range is `k = 0.52` to `1.48`, which leaves about 12% margin at the slow end and about 22% at the fast end.
+
+Sensitivity and robustness, same model:
+
+| Check | Result |
+|---|---|
+| Adding wire R and the `osc_clk` load vs the C-only extraction | Ring period within 1 ps at every corner (tt 25 °C: 5193 vs 5192 ps). |
+| Wire C scaled by +20% / −20% | `osc_clk` changes by about −2% / +2%: tt 94.5 / 98.1 MHz, ss 50.6 / 52.6 MHz, ff 145.0 / 150.5 MHz. The slowest case is `k = 0.506`. |
+| Ring-net wire R × 10 (up to 540 Ω) | tt 96.1 MHz (−0.2%), ss 51.6 MHz (0%), ff 147.3 MHz (−0.3%). |
+| Long run, 162–173 ring edges (tt 25 °C 1.80 V, ss 100 °C 1.60 V) | No missed edges; divide ratio 2.000 throughout. |
+| Power-up, supply ramps 0 → Vdd in 100 ns with reset already released (tt, ss, ff) | The ring starts by itself (first edge at 70–78 ns, while the supply is still rising); ratio 2.000 after the ramp. |
+| `osc_clk` edges, lumped load | 10–90% rise / fall: 1.13 / 0.75 ns (tt), 1.86 / 1.41 ns (ss), 0.82 / 0.50 ns (ff); duty cycle 49–50%. |
 
 **Gate-level check of the window.** `macro/run_gl_window.sh` runs the hardened netlist with the ring and divider removed and `osc_clk` driven by the testbench (`macro/tb_gl_window.v`) at a chosen `k`. The master uses standard 1-Wire timing in real microseconds: 480 µs reset, presence sample at 70 µs, 6 µs write-1 low, write-0 low of 60 or 120 µs, read sample 12 µs after the falling edge. It sends Read ROM (0x33) and checks the 64-bit ROM and CRC.
 
